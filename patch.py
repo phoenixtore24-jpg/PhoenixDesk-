@@ -142,6 +142,82 @@ f"""      if (desktopType == DesktopType.cm && _clients.isEmpty) {{
     }} catch (e) {{
       debugPrint("onClientRemove failed,error:$e");""")
 
+# 6. Code et mot de passe en gros au centre de la fenêtre, au-dessus de « Contrôler un poste distant »
+hp = "flutter/lib/desktop/pages/desktop_home_page.dart"
+remplacer(hp, """      if (!isOutgoingOnly) buildIDBoard(context),
+      if (!isOutgoingOnly) buildPasswordBoard(context),
+""", "")
+remplacer(hp, """  buildRightPane(BuildContext context) {
+    return Container(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: ConnectionPage(),
+    );
+  }""", """  buildRightPane(BuildContext context) {
+    final model = gFFI.serverModel;
+    const titre = TextStyle(
+        fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF22D3EE));
+    return Container(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: Column(
+        children: [
+          Stack(
+            children: [
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 24, bottom: 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('Votre numéro de poste', style: titre),
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: model.serverId,
+                        builder: (context, v, _) => SelectableText(v.text,
+                            style: const TextStyle(
+                                fontSize: 52,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 2)),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text('Votre mot de passe', style: titre),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: model.serverPasswd,
+                            builder: (context, v, _) => SelectableText(v.text,
+                                style: const TextStyle(
+                                    fontSize: 44,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 2)),
+                          ),
+                          const SizedBox(width: 8),
+                          IconButton(
+                            tooltip: translate('Refresh Password'),
+                            icon: const Icon(Icons.refresh,
+                                color: Color(0xFFAAAAAA)),
+                            onPressed: () => bind.mainUpdateTemporaryPassword(),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                          'À communiquer uniquement à Léo — 07 80 52 14 45',
+                          style: TextStyle(
+                              fontSize: 13, color: Color(0xFF888888))),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(top: 12, right: 12, child: buildPopupMenu(context)),
+            ],
+          ),
+          const Divider(height: 1),
+          Expanded(child: ConnectionPage()),
+        ],
+      ),
+    );
+  }""")
+
 if erreurs:
     print("\n".join(erreurs))
     sys.exit(1)
