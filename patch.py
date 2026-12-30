@@ -278,6 +278,166 @@ remplacer("flutter/lib/desktop/pages/server_page.dart", """        : buildUnAuth
   }
 """)
 
+# 8. Mise à jour automatique : au démarrage, compare son numéro avec version.txt publié sur GitHub
+import os
+VERSION_PHOENIX = os.environ.get("GITHUB_RUN_NUMBER", "0")
+DEPOT_MAJ = "https://github.com/phoenixtore24-jpg/PhoenixDesk-/releases/download/phoenixdesk/"
+module_maj = """import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_hbb/models/platform_model.dart';
+
+const int kPhoenixVersion = __VERSION__;
+const String _depot = '__DEPOT__';
+bool _majVerifiee = false;
+
+Future<String?> _lireTexte(String url) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+  try {
+    final req = await client.getUrl(Uri.parse(url));
+    final res = await req.close();
+    if (res.statusCode != 200) return null;
+    return await res.transform(utf8.decoder).join();
+  } catch (_) {
+    return null;
+  } finally {
+    client.close();
+  }
+}
+
+Future<bool> _telecharger(String url, File dest) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+  try {
+    final req = await client.getUrl(Uri.parse(url));
+    final res = await req.close();
+    if (res.statusCode != 200) return false;
+    await res.pipe(dest.openWrite());
+    return await dest.length() > 1000000;
+  } catch (_) {
+    return false;
+  } finally {
+    client.close();
+  }
+}
+
+Future<void> verifierMajPhoenix(BuildContext context) async {
+  if (_majVerifiee || !Platform.isWindows || kPhoenixVersion == 0) return;
+  _majVerifiee = true;
+  final dispo = int.tryParse((await _lireTexte('${_depot}version.txt'))?.trim() ?? '');
+  if (dispo == null || dispo <= kPhoenixVersion) return;
+  if (!context.mounted) return;
+  showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const _FenetreMaj());
+}
+
+class _FenetreMaj extends StatefulWidget {
+  const _FenetreMaj();
+
+  @override
+  State<_FenetreMaj> createState() => _FenetreMajState();
+}
+
+class _FenetreMajState extends State<_FenetreMaj> {
+  bool _enCours = false;
+  String? _erreur;
+
+  Future<void> _mettreAJour() async {
+    setState(() {
+      _enCours = true;
+      _erreur = null;
+    });
+    final fichier =
+        File('${Directory.systemTemp.path}\\\\PhoenixDesk-maj.exe');
+    if (!await _telecharger('${_depot}PhoenixDesk.exe', fichier)) {
+      setState(() {
+        _enCours = false;
+        _erreur = 'Le téléchargement a échoué. Réessayez plus tard.';
+      });
+      return;
+    }
+    final source = fichier.path.replaceAll("'", "''");
+    final String script;
+    if (bind.mainIsInstalled()) {
+      script = "Start-Process -FilePath '$source' -ArgumentList '--silent-install' -Verb RunAs";
+    } else {
+      script = "Start-Sleep -Seconds 2; "
+          "\\$bureau = [Environment]::GetFolderPath('Desktop'); "
+          "\\$dest = Join-Path \\$bureau 'PhoenixDesk.exe'; "
+          "try { Copy-Item '$source' \\$dest -Force -ErrorAction Stop } "
+          "catch { \\$dest = Join-Path \\$bureau 'PhoenixDesk (nouveau).exe'; Copy-Item '$source' \\$dest -Force }; "
+          "Start-Process -FilePath \\$dest";
+    }
+    await Process.start('powershell',
+        ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', script],
+        mode: ProcessStartMode.detached);
+    if (!bind.mainIsInstalled()) exit(0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Nouvelle version de Phoenix Desk'),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+                'Une nouvelle version de Phoenix Desk est disponible. '
+                'La mise à jour ne prend qu\\'une minute.'),
+            if (bind.mainIsInstalled())
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                    'Windows va vous demander une autorisation : cliquez sur « Oui ».',
+                    style: TextStyle(fontSize: 13, color: Colors.grey)),
+              ),
+            if (_enCours)
+              const Padding(
+                padding: EdgeInsets.only(top: 16),
+                child: LinearProgressIndicator(),
+              ),
+            if (_erreur != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(_erreur!, style: const TextStyle(color: Colors.red)),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _enCours ? null : () => Navigator.of(context).pop(),
+          child: const Text('Plus tard'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.green[700],
+              foregroundColor: Colors.white),
+          onPressed: _enCours ? null : _mettreAJour,
+          child: const Text('Mettre à jour'),
+        ),
+      ],
+    );
+  }
+}
+""".replace("__VERSION__", VERSION_PHOENIX if VERSION_PHOENIX.isdigit() else "0").replace("__DEPOT__", DEPOT_MAJ)
+(racine / "flutter/lib/phoenix_update.dart").write_text(module_maj, encoding="utf-8")
+print(f"OK module de mise à jour (version {VERSION_PHOENIX})")
+remplacer(hp, "import '../widgets/button.dart';\n",
+          "import '../widgets/button.dart';\nimport 'package:flutter_hbb/phoenix_update.dart';\n")
+remplacer(hp, """  void initState() {
+    super.initState();
+    _updateTimer = periodic_immediate(""", """  void initState() {
+    super.initState();
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => verifierMajPhoenix(context));
+    _updateTimer = periodic_immediate(""")
+
 if erreurs:
     print("\n".join(erreurs))
     sys.exit(1)
