@@ -218,6 +218,66 @@ remplacer(hp, """  buildRightPane(BuildContext context) {
     );
   }""")
 
+# 7. Demande de connexion : fenêtre au centre de l'écran et un seul gros bouton
+#    « Donner le contrôle à distance à Léo » (accepte + droits élargis si besoin)
+remplacer("flutter/lib/main.dart", "kConnectionManagerWindowSizeClosedChat, Alignment.topRight);",
+          "kConnectionManagerWindowSizeClosedChat, Alignment.center);")
+remplacer("flutter/lib/desktop/pages/server_page.dart", """        : buildUnAuthorized(context);
+  }
+""", """        : buildDemandeLeo(context);
+  }
+
+  Widget buildDemandeLeo(BuildContext context) {
+    final model = Provider.of<ServerModel>(context);
+    final eleverPossible = bind.cmCanElevate() &&
+        model.showElevation &&
+        client.type_() == ClientType.remote;
+    final acceptPossible = model.approveMode != 'password';
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        if (acceptPossible)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Léo demande à prendre la main sur votre ordinateur',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13),
+            ),
+          ),
+        if (acceptPossible)
+          SizedBox(
+            width: double.infinity,
+            height: 64,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green[700],
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+              icon: const Icon(Icons.support_agent, size: 26),
+              label: const Text(
+                'Donner le contrôle à distance à Léo',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              onPressed: () => checkClickTime(client.id, () {
+                handleAccept(context);
+                if (eleverPossible) handleElevate(context);
+                windowManager.minimize();
+              }),
+            ),
+          ).marginSymmetric(horizontal: 4),
+        TextButton(
+          onPressed: handleDisconnect,
+          child: const Text('Refuser', style: TextStyle(color: Colors.grey)),
+        ),
+      ],
+    ).marginOnly(bottom: buttonBottomMargin);
+  }
+""")
+
 if erreurs:
     print("\n".join(erreurs))
     sys.exit(1)
